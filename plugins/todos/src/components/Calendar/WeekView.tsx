@@ -4,6 +4,7 @@ import { useTasks } from '../../hooks/useTasks';
 import { useAppContext } from '../../context/AppContext';
 import { DayRow } from './DayRow';
 import { isToday } from '../../utils/dateUtils';
+import { sortTasksByCompletion } from '../../utils/taskUtils';
 import { COLOR_SCHEMES } from '../../constants/colorSchemes';
 
 interface WeekViewProps {
@@ -25,6 +26,7 @@ export function WeekView({ hoveredTaskId, onHoverTask, onSelectTask }: WeekViewP
   const { getCurrentTasks, addDateToTask, removeDateFromTask, completeTask } = useTasks();
 
   const weekDays = getCurrentWeek();
+  // 子任务也是可排期的完整任务，和主任务一样按自己的日期出现在排期里
   const tasks = getCurrentTasks();
 
   const accentColor = useMemo(() => {
@@ -62,10 +64,19 @@ export function WeekView({ hoveredTaskId, onHoverTask, onSelectTask }: WeekViewP
     completeTask(taskId);
   };
 
+  const handleDragStart = (taskId: string) => {
+    dispatch({ type: 'SET_DRAG_STATE', payload: { taskId, dropTarget: null } });
+  };
+
+  const handleDragEnd = () => {
+    dispatch({ type: 'SET_DRAG_STATE', payload: { taskId: null, dropTarget: null } });
+  };
+
   return (
     <div className="week-view">
       {weekDays.map(dayDate => {
-        const dayTasks = tasks.filter(t => t.dates.includes(dayDate) && t.status !== 'done');
+        // 已完成的任务保留在当天，但置灰并排到最后
+        const dayTasks = sortTasksByCompletion(tasks.filter(t => t.dates.includes(dayDate)));
         return (
           <DayRow
             key={dayDate}
@@ -81,6 +92,8 @@ export function WeekView({ hoveredTaskId, onHoverTask, onSelectTask }: WeekViewP
             onSelectTask={onSelectTask}
             onRemoveDate={handleRemoveDate}
             onComplete={handleComplete}
+            onDragStart={handleDragStart}
+            onDragEnd={handleDragEnd}
             onDragOver={(e) => handleDragOver(dayDate, e)}
             onDragLeave={(e) => handleDragLeave(dayDate, e)}
             onDrop={(e) => handleDrop(dayDate, e)}

@@ -12,10 +12,9 @@ export function Header() {
   const { viewMode } = state;
   const [showSettings, setShowSettings] = useState(false);
 
-  const handleToggleView = useCallback(() => {
-    const newMode = viewMode === 'week' ? 'month' : 'week';
-    dispatch({ type: 'SET_VIEW_MODE', payload: { viewMode: newMode } });
-  }, [dispatch, viewMode]);
+  const handleChangeView = useCallback((mode: 'week' | 'month') => {
+    dispatch({ type: 'SET_VIEW_MODE', payload: { viewMode: mode } });
+  }, [dispatch]);
 
   const handleWorkspaceChange = useCallback((workspace: string) => {
     dispatch({ type: 'SWITCH_WORKSPACE', payload: { workspace } });
@@ -27,6 +26,10 @@ export function Header() {
 
   const handleChangeLayoutMode = useCallback((mode: 'split' | 'pool-only') => {
     dispatch({ type: 'SET_LAYOUT_MODE', payload: { layoutMode: mode } });
+  }, [dispatch]);
+
+  const handleChangeColorMode = useCallback((mode: 'status' | 'random') => {
+    dispatch({ type: 'SET_TASK_COLOR_MODE', payload: { taskColorMode: mode } });
   }, [dispatch]);
 
   return (
@@ -46,7 +49,10 @@ export function Header() {
           placeholder="搜索任务..."
           className="header-search"
         />
-        <ViewToggle isExpanded={viewMode === 'month'} onToggle={handleToggleView} />
+        {/* 仅待办池布局里没有日历，周 / 月切换没有意义 */}
+        {state.layoutMode !== 'pool-only' && (
+          <ViewToggle viewMode={viewMode} onChange={handleChangeView} />
+        )}
         <button
           className="settings-btn"
           onClick={() => setShowSettings(true)}
@@ -61,6 +67,8 @@ export function Header() {
           onUpdate={handleUpdateConfigs}
           layoutMode={state.layoutMode}
           onChangeLayoutMode={handleChangeLayoutMode}
+          colorMode={state.taskColorMode}
+          onChangeColorMode={handleChangeColorMode}
           onClose={() => setShowSettings(false)}
         />
       )}

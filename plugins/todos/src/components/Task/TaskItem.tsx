@@ -1,7 +1,8 @@
 import React, { useRef, useEffect, useState } from 'react';
 import { Task } from '../../types';
 import { formatTaskDates } from '../../utils/taskUtils';
-import { getTaskColor } from '../../utils/colorUtils';
+import { getPriorityLabel, getTaskColor } from '../../utils/colorUtils';
+import { useTaskColorMode } from '../../context/AppContext';
 import { useTasks } from '../../hooks/useTasks';
 import './Task.css';
 
@@ -18,21 +19,24 @@ interface TaskItemProps {
   isSelected?: boolean;
   onHover?: (taskId: string | null) => void;
   onSelect?: (taskId: string) => void;
+  /** 子任务进度，有子任务时才传 */
+  subtaskDone?: number;
+  subtaskTotal?: number;
 }
 
 export const TaskItem = React.memo(function TaskItem({
   task,
   onComplete,
   onDelete,
-  onDragStart,
-  onDragEnd,
   showDates = true,
   isOverdue = false,
   isToday = false,
   isHighlighted,
   isSelected,
   onHover,
-  onSelect
+  onSelect,
+  subtaskDone,
+  subtaskTotal
 }: TaskItemProps) {
   const { updateTask } = useTasks();
   const [isEditing, setIsEditing] = useState(false);
@@ -45,7 +49,9 @@ export const TaskItem = React.memo(function TaskItem({
   const suppressSelectRef = useRef(false);
   const suppressDescSelectRef = useRef(false);
 
-  const taskColor = getTaskColor(task.id);
+  const colorMode = useTaskColorMode();
+  const taskColor = getTaskColor(task, colorMode);
+  const priorityLabel = getPriorityLabel(task.priority);
   const itemRef = useRef<HTMLDivElement>(null);
   const callbacksRef = useRef({ onComplete, onDelete });
   callbacksRef.current = { onComplete, onDelete };
@@ -340,20 +346,11 @@ export const TaskItem = React.memo(function TaskItem({
     };
   }, [task.id]);
 
-  const handleDragStart = (e: React.DragEvent) => {
-    e.dataTransfer.setData('text/plain', task.id);
-    e.dataTransfer.effectAllowed = 'move';
-    onDragStart?.(task.id);
-  };
-
   return (
     <div
       ref={itemRef}
       data-task-id={task.id}
       className={`task-item ${task.status === 'done' ? 'completed' : ''} ${isOverdue ? 'overdue' : ''} ${isToday ? 'today' : ''} ${isHighlighted ? 'highlighted' : ''} ${isSelected ? 'selected' : ''}`}
-      draggable
-      onDragStart={handleDragStart}
-      onDragEnd={onDragEnd}
       onClick={(e) => {
         if (e.button !== 0) return;
         if (suppressSelectRef.current) {
@@ -369,6 +366,9 @@ export const TaskItem = React.memo(function TaskItem({
       <div
         className="priority-indicator"
         style={{ backgroundColor: taskColor }}
+        role="img"
+        aria-label={`优先级：${priorityLabel}`}
+        title={`优先级：${priorityLabel}`}
       />
       <div className="task-content">
         {isEditing ? (
@@ -406,6 +406,14 @@ export const TaskItem = React.memo(function TaskItem({
           <div className="task-dates">
             {formatTaskDates(task.dates)}
           </div>
+        )}
+        {typeof subtaskTotal === 'number' && subtaskTotal > 0 && (
+          <span
+            className="task-subtask-progress"
+            title={`子任务 ${subtaskDone}/${subtaskTotal} 已完成`}
+          >
+            {subtaskDone}/{subtaskTotal}
+          </span>
         )}
       </div>
     </div>

@@ -15,9 +15,9 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  color: var(--clay);
-  font-size: 9px;
-  letter-spacing: 0.02em;
+  color: var(--graphite);
+  font-size: 10px;
+  letter-spacing: 0.01em;
   white-space: nowrap;
 }
 
@@ -30,12 +30,21 @@
   flex-shrink: 0;
 }
 
-.legend-icon.swipe-right {
+.legend-icon.complete {
   color: var(--color-success);
 }
 
-.legend-icon.swipe-left {
+/* 拖拽已完成任务 / 从日历拖出时的语义变体，与操作区配色保持一致 */
+.legend-icon.complete.undo {
+  color: var(--color-info);
+}
+
+.legend-icon.delete {
   color: var(--color-danger);
+}
+
+.legend-icon.delete.unschedule {
+  color: var(--color-warning);
 }
 
 .legend-icon.edit {
@@ -50,9 +59,9 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  color: var(--clay);
-  font-size: 9px;
-  letter-spacing: 0.02em;
+  color: var(--graphite);
+  font-size: 10px;
+  letter-spacing: 0.01em;
   cursor: pointer;
   padding: 2px 6px;
   border-radius: var(--radius-sm);
