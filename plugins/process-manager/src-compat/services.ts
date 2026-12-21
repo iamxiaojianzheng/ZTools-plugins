@@ -4,6 +4,7 @@
  */
 
 import { executeCommand, executePowerShell, executeTaskkill, executeDetector } from './executor'
+import { getProcessIcons } from './icons'
 
 export interface ProcessRaw {
   name: string
@@ -174,6 +175,11 @@ const PS_LIST_PROCESSES_ARGS = [
 ]
 
 export const services = {
+  /**
+   * 批量提取进程可执行文件图标（32x32 PNG Data URL）
+   */
+  getProcessIcons,
+
   /**
    * 枚举系统进程列表
    */

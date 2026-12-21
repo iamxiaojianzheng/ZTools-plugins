@@ -390,6 +390,137 @@
     return executeCommand("win-file-lock-detector.exe", args, { timeout });
   }
 
+  // src-compat/icons.ts
+  var MAX_BATCH_ITEMS = 30;
+  var MAX_BATCH_BASE64_LEN = 6e3;
+  var ICON_EXTRACT_TIMEOUT_MS = 3e4;
+  var iconCache = /* @__PURE__ */ new Map();
+  var iconQueue = Promise.resolve();
+  function utf8ToBase64(input) {
+    const bytes = new TextEncoder().encode(input);
+    let binary = "";
+    for (let i = 0; i < bytes.length; i++) {
+      binary += String.fromCharCode(bytes[i]);
+    }
+    return btoa(binary);
+  }
+  function splitPathBatches(paths) {
+    const batches = [];
+    let current = [];
+    for (const p of paths) {
+      const candidate = [...current, p];
+      const encoded = utf8ToBase64(JSON.stringify(candidate));
+      if (current.length > 0 && (candidate.length > MAX_BATCH_ITEMS || encoded.length > MAX_BATCH_BASE64_LEN)) {
+        batches.push({
+          paths: current,
+          encoded: utf8ToBase64(JSON.stringify(current))
+        });
+        current = [p];
+      } else {
+        current = candidate;
+      }
+    }
+    if (current.length > 0) {
+      batches.push({
+        paths: current,
+        encoded: utf8ToBase64(JSON.stringify(current))
+      });
+    }
+    return batches;
+  }
+  function buildIconExtractScript(encodedPathsJson) {
+    return [
+      "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8",
+      "Add-Type -AssemblyName System.Drawing",
+      `$json = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${encodedPathsJson}'))`,
+      "$paths = $json | ConvertFrom-Json",
+      "$out = @{}",
+      "foreach ($p in @($paths)) {",
+      "  try {",
+      "    $ico = [System.Drawing.Icon]::ExtractAssociatedIcon([string]$p)",
+      "    if ($ico) {",
+      "      $bmp = $ico.ToBitmap()",
+      "      $ms = New-Object System.IO.MemoryStream",
+      "      $bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)",
+      "      $out[[string]$p] = [Convert]::ToBase64String($ms.ToArray())",
+      "      $ms.Dispose(); $bmp.Dispose(); $ico.Dispose()",
+      "    }",
+      "  } catch {}",
+      "}",
+      "[Console]::Out.Write(($out | ConvertTo-Json -Compress -Depth 2))"
+    ].join("\n");
+  }
+  async function extractBatchWithPowerShell(batch) {
+    try {
+      const script = buildIconExtractScript(batch.encoded);
+      const res = await executePowerShell(
+        ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script],
+        ICON_EXTRACT_TIMEOUT_MS
+      );
+      if (res.timedOut || res.error || res.exitCode !== 0) {
+        console.warn("[Icons] PowerShell extraction failed:", res.error || res.stderr || res.exitCode);
+        return { ok: false, icons: {} };
+      }
+      const stdout = (res.stdout || "").replace(/^\uFEFF/, "").trim();
+      if (!stdout) return { ok: true, icons: {} };
+      const raw = JSON.parse(stdout);
+      const icons = {};
+      for (const p of batch.paths) {
+        const b64 = raw && raw[p];
+        if (typeof b64 === "string" && b64) {
+          icons[p] = "data:image/png;base64," + b64;
+        }
+      }
+      return { ok: true, icons };
+    } catch (err) {
+      console.warn("[Icons] Extraction error:", err);
+      return { ok: false, icons: {} };
+    }
+  }
+  function getProcessIcons(paths) {
+    if (!Array.isArray(paths)) return Promise.resolve({});
+    const unique = [];
+    const seen = /* @__PURE__ */ new Set();
+    for (const raw of paths) {
+      if (typeof raw !== "string") continue;
+      const p = raw.trim();
+      if (!p) continue;
+      const key = p.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      unique.push(p);
+    }
+    if (!unique.length) return Promise.resolve({});
+    const task = iconQueue.then(async () => {
+      const pending = unique.filter((p) => !iconCache.has(p.toLowerCase()));
+      if (pending.length > 0) {
+        const batches = splitPathBatches(pending);
+        for (const batch of batches) {
+          const { ok, icons } = await extractBatchWithPowerShell(batch);
+          if (ok) {
+            for (const p of batch.paths) {
+              const key = p.toLowerCase();
+              if (!iconCache.has(key)) {
+                iconCache.set(key, icons[p] || null);
+              }
+            }
+          }
+        }
+      }
+      const result = {};
+      for (const p of unique) {
+        const icon = iconCache.get(p.toLowerCase());
+        if (icon) result[p] = icon;
+      }
+      return result;
+    });
+    iconQueue = task.then(
+      () => void 0,
+      () => void 0
+    );
+    return task;
+  }
+
   // src-compat/services.ts
   function parseCsvLine(line) {
     const fields = [];
@@ -487,6 +618,10 @@
     "[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; Get-CimInstance Win32_Process | Select-Object ProcessId,Name,ExecutablePath | ConvertTo-Csv -NoTypeInformation"
   ];
   var services = {
+    /**
+     * 批量提取进程可执行文件图标（32x32 PNG Data URL）
+     */
+    getProcessIcons,
     /**
      * 枚举系统进程列表
      */
